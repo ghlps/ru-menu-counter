@@ -5,22 +5,13 @@ import (
 	"encoding/base64"
 	"fmt"
 	"log"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/go-github/v57/github"
-	"github.com/joho/godotenv"
 	"golang.org/x/oauth2"
 )
-
-type ghCfg struct {
-	GithubToken string
-	Owner       string
-	Repo        string
-}
 
 type ghUpdter struct {
 	client *github.Client
@@ -99,19 +90,6 @@ func (g *ghUpdter) UpdateReadmeDAU(ctx context.Context, subscriberCount int) err
 
 	log.Printf("Successfully updated README with %d subscribers as DAU", subscriberCount)
 	return nil
-}
-
-type NewsletterInfo struct {
-	Name        string `json:"name"`
-	JID         string `json:"jid"`
-	Subscribers int    `json:"subscribers"`
-	DailyViews  int    `json:"dailyViews"`
-}
-
-type NewsletterData struct {
-	Total       int              `json:"total"`
-	Newsletters []NewsletterInfo `json:"newsletters"`
-	UpdatedAt   time.Time        `json:"updatedAt"`
 }
 
 func (g *ghUpdter) UpdateDetailedDAU(ctx context.Context, data *NewsletterData) error {
@@ -239,21 +217,4 @@ func (g *ghUpdter) PerformWeeklyUpdate() {
 	}
 
 	log.Printf("Weekly update completed successfully! Updated DAU from %d to %d", currentDAU, newDAU)
-}
-
-func LoadConfig() (ghCfg, error) {
-	if err := godotenv.Load(); err != nil {
-		log.Printf("Warning: Could not load .env file, relying on environment variables")
-	}
-
-	githubPatToken := os.Getenv("PAT_TOKEN")
-	if githubPatToken == "" {
-		return ghCfg{}, fmt.Errorf("PAT_TOKEN environment variable not set")
-	}
-
-	return ghCfg{
-		GithubToken: githubPatToken,
-		Owner:       "ghlps",
-		Repo:        "ru-menu",
-	}, nil
 }

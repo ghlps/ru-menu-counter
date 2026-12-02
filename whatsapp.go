@@ -3,16 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"strconv"
 	"time"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/joho/godotenv"
 	qrterminal "github.com/mdp/qrterminal/v3"
 
 	"go.mau.fi/whatsmeow"
@@ -32,9 +27,7 @@ func GetNewsletterData() (string, error) {
 }
 
 func GetDetailedNewsletterData() (*NewsletterData, error) {
-	if err := godotenv.Load(); err != nil {
-		log.Printf("Warning: Could not load .env file, relying on environment variables")
-	}
+	loadEnv()
 
 	jidStrNumber := os.Getenv("NUMBER_NEWSLETTERS")
 	if jidStrNumber == "" {
@@ -72,34 +65,6 @@ func GetDetailedNewsletterData() (*NewsletterData, error) {
 	return data, nil
 }
 
-type S3Client struct {
-	*s3.Client
-}
-
-func NewS3Client(cfg aws.Config) *S3Client {
-	return &S3Client{s3.NewFromConfig(cfg)}
-}
-
-func (c *S3Client) downloadFromS3(ctx context.Context, bucket, key, dest string) error {
-	object, err := c.GetObject(ctx, &s3.GetObjectInput{
-		Bucket: aws.String(bucket),
-		Key:    aws.String(key),
-	})
-	if err != nil {
-		return err
-	}
-	defer object.Body.Close()
-
-	file, err := os.Create(dest)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	_, err = io.Copy(file, object.Body)
-	return err
-}
-
 func getDetailedSubscriberData(ctx context.Context, newsletters []NewsletterInfo) (*NewsletterData, error) {
 	dbLog := waLog.Stdout("Database", "ERROR", true)
 
@@ -107,15 +72,8 @@ func getDetailedSubscriberData(ctx context.Context, newsletters []NewsletterInfo
 	dbFileName := os.Getenv("DB_FILE_NAME")
 	localPath := "/tmp/" + dbFileName
 
-	cfgAws, err := config.LoadDefaultConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("unable to load SDK config: %w", err)
-	}
-
-	s3Client := NewS3Client(cfgAws)
-
 	fmt.Println("Downloading database from S3...")
-	if err := s3Client.downloadFromS3(ctx, bucketName, dbFileName, localPath); err != nil {
+	if err := DownloadFileFromS3(ctx, bucketName, dbFileName, localPath); err != nil {
 		fmt.Printf("Could not download DB (normal for first run): %v\n", err)
 	}
 
