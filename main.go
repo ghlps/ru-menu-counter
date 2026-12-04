@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -13,15 +15,22 @@ import (
 func main() {
 	if os.Getenv("AWS_LAMBDA_FUNCTION_NAME") != "" {
 		lambda.Start(handler)
+		return
+	}
 
-	} else {
-		if err := handler(); err != nil {
-			log.Fatal(err)
-		}
+	dryRun := flag.Bool("dry-run", false, "fetch newsletter data and print it without updating GitHub")
+	flag.Parse()
+
+	if err := run(*dryRun); err != nil {
+		log.Fatal(err)
 	}
 }
 
 func handler() error {
+	return run(false)
+}
+
+func run(dryRun bool) error {
 	log.Printf("Starting WhatsApp Newsletter Counter and GitHub Updater...")
 
 	updateTime := time.Now()
@@ -40,11 +49,21 @@ func handler() error {
 		log.Printf("- %s: %d subscribers\n", newsletter.Name, newsletter.Subscribers)
 	}
 
+	newsletterData.UpdatedAt = updateTime
+	if dryRun {
+		log.Printf("Dry run enabled; skipping GitHub updates.")
+		encoder := json.NewEncoder(os.Stdout)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(newsletterData); err != nil {
+			return fmt.Errorf("failed to print newsletter data: %w", err)
+		}
+		return nil
+	}
+
 	log.Printf("Loading GitHub configuration...")
 	config, err := LoadConfig()
 	if err != nil {
-		log.Printf("Error loading GitHub config: %v", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to load GitHub config: %w", err)
 	}
 
 	updater := NewGitHubUpdater(config)
@@ -53,7 +72,7 @@ func handler() error {
 	ctx := context.Background()
 
 	if err := updater.UpdateRepoDescription(ctx, newsletterData.Total); err != nil {
-		return fmt.Errorf("Error updating repository description: %v", err)
+		return fmt.Errorf("failed to update repository description: %w", err)
 	}
 
 	if err := updater.UpdateDetailedDAU(ctx, &NewsletterData{
@@ -61,8 +80,7 @@ func handler() error {
 		Newsletters: convertNewsletterInfo(newsletterData.Newsletters),
 		UpdatedAt:   updateTime,
 	}); err != nil {
-		log.Printf("Error updating README DAU: %v", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to update README DAU: %w", err)
 	}
 
 	log.Printf("Successfully updated GitHub repository with %d subscribers across %d newsletters!\n",
@@ -79,6 +97,7 @@ func convertNewsletterInfo(whatsappNewsletters []NewsletterInfo) []NewsletterInf
 			Name:        wn.Name,
 			JID:         wn.JID,
 			Subscribers: wn.Subscribers,
+			DailyViews:  wn.DailyViews,
 		})
 	}
 	return githubNewsletters

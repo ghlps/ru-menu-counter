@@ -195,9 +195,15 @@ func getDetailedSubscriberData(ctx context.Context, newsletters []NewsletterInfo
 		subscribers := int(info.ThreadMeta.SubscriberCount)
 		totalSubscribers += subscribers
 
+		dailyViews, err := getTodayNewsletterViewsFromServer(ctx, client, jid)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get today's newsletter views for %s: %w", newsletter.Name, err)
+		}
+
 		updatedNewsletters = append(updatedNewsletters, NewsletterInfo{
 			Name:        newsletter.Name,
 			JID:         newsletter.JID,
+			DailyViews:  dailyViews,
 			Subscribers: subscribers,
 		})
 	}
@@ -211,4 +217,26 @@ func getDetailedSubscriberData(ctx context.Context, newsletters []NewsletterInfo
 		Total:       totalSubscribers,
 		Newsletters: updatedNewsletters,
 	}, nil
+}
+
+func getTodayNewsletterViewsFromServer(ctx context.Context, cli *whatsmeow.Client, channelJID types.JID) (int, error) {
+	// Fetch the last 50 messages from the newsletter (adjust count based on your max daily volume)
+	messages, err := cli.GetNewsletterMessages(ctx, channelJID, &whatsmeow.GetNewsletterMessagesParams{
+		Count: 50,
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	now := time.Now().Local()
+	startOfToday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+
+	var views int
+	for _, msg := range messages {
+		if !msg.Timestamp.Before(startOfToday) {
+			views += msg.ViewsCount
+		}
+	}
+
+	return views, nil
 }
