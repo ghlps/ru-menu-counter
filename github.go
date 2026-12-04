@@ -16,18 +16,18 @@ import (
 	"golang.org/x/oauth2"
 )
 
-type Config struct {
+type ghCfg struct {
 	GithubToken string
 	Owner       string
 	Repo        string
 }
 
-type GitHubUpdater struct {
+type ghUpdter struct {
 	client *github.Client
-	config Config
+	config ghCfg
 }
 
-func NewGitHubUpdater(config Config) *GitHubUpdater {
+func NewGitHubUpdater(config ghCfg) *ghUpdter {
 	ctx := context.Background()
 	ts := oauth2.StaticTokenSource(
 		&oauth2.Token{AccessToken: config.GithubToken},
@@ -35,13 +35,13 @@ func NewGitHubUpdater(config Config) *GitHubUpdater {
 	tc := oauth2.NewClient(ctx, ts)
 	client := github.NewClient(tc)
 
-	return &GitHubUpdater{
+	return &ghUpdter{
 		client: client,
 		config: config,
 	}
 }
 
-func (g *GitHubUpdater) UpdateRepoDescription(ctx context.Context, subscriberCount int) error {
+func (g *ghUpdter) UpdateRepoDescription(ctx context.Context, subscriberCount int) error {
 	description := fmt.Sprintf("With %d DAU, this repository stores 3 microservices created for a solution for university students (UFPR) to receive the daily college restaurant menu on multiple WhatsApp Groups. Using AWS, the project includes a scraper for menu data extraction and a WhatsApp sender for distribution", subscriberCount)
 
 	repo := &github.Repository{
@@ -57,7 +57,7 @@ func (g *GitHubUpdater) UpdateRepoDescription(ctx context.Context, subscriberCou
 	return nil
 }
 
-func (g *GitHubUpdater) UpdateReadmeDAU(ctx context.Context, subscriberCount int) error {
+func (g *ghUpdter) UpdateReadmeDAU(ctx context.Context, subscriberCount int) error {
 	fileContent, _, _, err := g.client.Repositories.GetContents(
 		ctx,
 		g.config.Owner,
@@ -102,18 +102,19 @@ func (g *GitHubUpdater) UpdateReadmeDAU(ctx context.Context, subscriberCount int
 }
 
 type NewsletterInfo struct {
-	Name        string
-	JID         string
-	Subscribers int
+	Name        string `json:"name"`
+	JID         string `json:"jid"`
+	Subscribers int    `json:"subscribers"`
+	DailyViews  int    `json:"dailyViews"`
 }
 
 type NewsletterData struct {
-	Total       int
-	Newsletters []NewsletterInfo
-	UpdatedAt   time.Time
+	Total       int              `json:"total"`
+	Newsletters []NewsletterInfo `json:"newsletters"`
+	UpdatedAt   time.Time        `json:"updatedAt"`
 }
 
-func (g *GitHubUpdater) UpdateDetailedDAU(ctx context.Context, data *NewsletterData) error {
+func (g *ghUpdter) UpdateDetailedDAU(ctx context.Context, data *NewsletterData) error {
 	fileContent, _, _, err := g.client.Repositories.GetContents(
 		ctx,
 		g.config.Owner,
@@ -134,7 +135,7 @@ func (g *GitHubUpdater) UpdateDetailedDAU(ctx context.Context, data *NewsletterD
 
 	var newsletterLines []string
 	for _, newsletter := range data.Newsletters {
-		newsletterLines = append(newsletterLines, fmt.Sprintf("- %s = %d users", newsletter.Name, newsletter.Subscribers))
+		newsletterLines = append(newsletterLines, fmt.Sprintf("- %s = %d users, %d views today", newsletter.Name, newsletter.Subscribers, newsletter.DailyViews))
 	}
 
 	dauBlock := fmt.Sprintf(`Right now, the system has **%d daily active users** who receive the menu every day.
@@ -179,7 +180,7 @@ func formatNumber(n int) string {
 	return strconv.Itoa(n)
 }
 
-func (g *GitHubUpdater) GetCurrentDAU(ctx context.Context) (int, error) {
+func (g *ghUpdter) GetCurrentDAU(ctx context.Context) (int, error) {
 	fileContent, _, _, err := g.client.Repositories.GetContents(
 		ctx,
 		g.config.Owner,
@@ -212,7 +213,7 @@ func (g *GitHubUpdater) GetCurrentDAU(ctx context.Context) (int, error) {
 	return dau, nil
 }
 
-func (g *GitHubUpdater) PerformWeeklyUpdate() {
+func (g *ghUpdter) PerformWeeklyUpdate() {
 	ctx := context.Background()
 
 	log.Println("Starting weekly update...")
@@ -240,17 +241,17 @@ func (g *GitHubUpdater) PerformWeeklyUpdate() {
 	log.Printf("Weekly update completed successfully! Updated DAU from %d to %d", currentDAU, newDAU)
 }
 
-func LoadConfig() (Config, error) {
+func LoadConfig() (ghCfg, error) {
 	if err := godotenv.Load(); err != nil {
 		log.Printf("Warning: Could not load .env file, relying on environment variables")
 	}
 
 	githubPatToken := os.Getenv("PAT_TOKEN")
 	if githubPatToken == "" {
-		return Config{}, fmt.Errorf("PAT_TOKEN environment variable not set")
+		return ghCfg{}, fmt.Errorf("PAT_TOKEN environment variable not set")
 	}
 
-	return Config{
+	return ghCfg{
 		GithubToken: githubPatToken,
 		Owner:       "ghlps",
 		Repo:        "ru-menu",
