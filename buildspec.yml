@@ -1,7 +1,9 @@
+version: 0.2
+
 phases:
   install:
-    runtime-versions:
-      golang: 1.21
+    commands:
+      - go version
   build:
     commands:
       - echo "Building Go Lambda function..."
@@ -10,7 +12,6 @@ phases:
     commands:
       - echo "Zipping deployment package..."
       - zip deployment.zip bootstrap
-      - |
-        echo "Deploying to production..."
-        aws lambda update-function-code --function-name go-ru-counter --zip-file fileb://deployment.zip --region sa-east-1
+      - echo "Deploying to production..."
+      - aws lambda update-function-code --function-name go-ru-counter --zip-file fileb://deployment.zip --region sa-east-1
       - echo "Done!"
